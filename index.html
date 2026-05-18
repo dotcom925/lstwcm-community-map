@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>新蒲崗社區設施導航 - 以樂善堂王仲銘中學為中心</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        /* 微調地圖標記樣式 */
+        .school-marker { filter: hue-rotate(140deg) drop-shadow(0px 0px 4px red); }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans overflow-hidden h-screen flex flex-col">
+
+    <header class="bg-indigo-600 text-white p-3 shadow-md flex flex-col sm:flex-row justify-between items-center gap-2 shrink-0">
+        <h1 class="text-base sm:text-xl font-bold tracking-wide">新蒲崗社區設施導航系統</h1>
+        <div class="flex gap-1.5 overflow-x-auto max-w-full no-scrollbar">
+            <button onclick="filterCategory('all')" class="bg-white text-indigo-600 px-2.5 py-1 rounded shadow hover:bg-indigo-50 transition text-xs sm:text-sm font-semibold whitespace-nowrap">全部</button>
+            <button onclick="filterCategory('sports')" class="bg-emerald-500 text-white px-2.5 py-1 rounded shadow hover:bg-emerald-600 transition text-xs sm:text-sm font-semibold whitespace-nowrap">體育設施</button>
+            <button onclick="filterCategory('learning')" class="bg-amber-500 text-white px-3 py-1 rounded shadow hover:bg-amber-600 transition text-xs sm:text-sm font-semibold whitespace-nowrap">學習設施</button>
+        </div>
+    </header>
+
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden w-full">
+        
+        <section class="w-full md:w-2/3 h-[45%] md:h-full order-1 md:order-2 relative">
+            <div id="map" class="h-full w-full"></div>
+        </section>
+
+        <section class="w-full md:w-1/3 h-[55%] md:h-full order-2 md:order-1 p-4 bg-white shadow-2xl md:shadow-inner flex flex-col overflow-hidden">
+            
+            <div id="details-panel" class="bg-indigo-50 border border-indigo-200 p-3.5 rounded-xl shadow-sm mb-3 shrink-0 overflow-y-auto max-h-[60%] md:max-h-none">
+                <h2 class="text-base sm:text-lg font-bold text-indigo-900 mb-1">請選擇設施</h2>
+                <p class="text-gray-600 text-xs sm:text-sm">點擊地圖上的座標標記，或是下方設施列表，即可在此查看與「樂善堂王仲銘中學」的距離時間與詳細可租用設備。</p>
+            </div>
+
+            <div class="flex-1 min-h-0 flex flex-col">
+                <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 shrink-0">周邊設施清單</h3>
+                <div id="list-panel" class="flex-1 overflow-y-auto space-y-2 pr-1">
+                    </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // 1. 初始化資料集
+        const schoolCoords = [22.3338, 114.1942]; // 樂善堂王仲銘中學中心坐標
+        
+        const locations = [
+            // 體育方面設施
+            { name: "東啓德體育館", category: "sports", coords: [22.3360, 114.2005], time: "步行 5-8 分鐘", items: "籃球場、排球場、羽毛球場、攀石牆、舞蹈室", notes: "無", url: "https://www.smartplay.lcsd.gov.hk/" },
+            { name: "彩虹道體育館 + 羽毛球中心", category: "sports", coords: [22.3375, 114.1970], time: "步行約 10 分鐘", items: "多用途主場（籃球/排球/8個羽毛球場）、獨立羽毛球場", notes: "無", url: "https://www.smartplay.lcsd.gov.hk/" },
+            { name: "摩士公園", category: "sports", coords: [22.3393, 114.1904], time: "步行 10-15 分鐘", items: "標準足球場、緩跑徑、網球場、游泳池", notes: "無", url: "https://www.smartplay.lcsd.gov.hk/" },
+            { name: "蒲崗村道公園", category: "sports", coords: [22.3435, 114.2015], time: "車程約 15 分鐘", items: "人造草足球場、極限運動場、緩跑徑、健身區", notes: "無", url: "https://www.smartplay.lcsd.gov.hk/" },
+            { name: "蒲崗村道體育館", category: "sports", coords: [22.3425, 114.2010], time: "車程約 15 分鐘", items: "多用途主場、健身室、兒童遊戲室、活動室、乒煙球室、多用途壁球室", notes: "特色設備：更衣室、沖涼房", url: "https://www.smartplay.lcsd.gov.hk/" },
+            { name: "彩虹道遊樂場", category: "sports", coords: [22.3378, 114.1966], time: "步行約 10 分鐘", items: "硬地足球場、籃球場、排球場", notes: "無", url: "https://www.smartplay.lcsd.gov.hk/" },
+            { name: "啓德青年運動場", category: "sports", coords: [22.3255, 114.1920], time: "車程約 5 分鐘", items: "400米標準田徑場、足球場、看台（適合運動會）", notes: "適合舉辦大型校際活動", url: "https://www.kaitaksportspark.com.hk/tc/venues-spaces/6" },
+            
+            // 學習方面的設施
+            { name: "新蒲崗公共圖書館", category: "learning", coords: [22.3348, 114.1960], time: "步行約 7 至 10 分鐘（新蒲崗廣場 3 樓）", items: "學生自修室、互聯網資訊服務站、政府免費 Wi-Fi (GovWiFi)、「列印易」自助列印服務、自助影印機、掃描設備、視障人士專用電腦", notes: "在 3 月至 5 月考試季節，自修室需憑證入座。", url: "https://www.hkpl.gov.hk/" },
+            { name: "東華三院「東蒲」", category: "learning", coords: [22.3364, 114.1995], time: "步行約 8 至 12 分鐘（七寶街 2 號）", items: "創新科技工作間（3D 打印/編程學習）、共享工作空間 (The Grand Oasis)、多媒體製作及直播區、樂隊練習室、錄音室、烹飪教室、全場無線網絡", notes: "屬於收費共享空間。", url: "https://www.tungpo.org.hk/zh-HK" },
+            { name: "Mikiki 及 越秀廣場", category: "learning", coords: [22.3335, 114.1966], time: "步行約 5 至 7 分鐘", items: "連鎖咖啡店（如 Starbucks 或 Pacific Coffee），提供免費 Wi-Fi、充電插座及溫水（視門市安排而定）。寬敞的公共休息區可供短暫閱讀。", notes: "適合輕量閱讀與短暫自修。", url: "https://www.mikiki-mall.com.hk/" }
+        ];
+
+        // 2. 初始化地圖
+        const map = L.map('map', { tap: !L.Browser.mobile }).setView(schoolCoords, 15);
+
+        // 3. 載入免費的 OpenStreetMap 地圖圖層
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        // 4. 建立學校地標
+        const schoolIcon = L.icon({
+            iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+            shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+            popupAnchor: [1, -34],
+            className: 'school-marker'
+        });
+
+        L.marker(schoolCoords, { icon: schoolIcon }).addTo(map)
+            .bindPopup("<b class='text-indigo-600'>樂善堂王仲銘中學</b><br>中心出發點")
+            .openPopup();
+
+        let markerLayers = [];
+
+        // 5. 更新詳細資料面板
+        function showDetails(place) {
+            const panel = document.getElementById('details-panel');
+            const badgeColor = place.category === 'sports' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800';
+            const categoryName = place.category === 'sports' ? '體育設施' : '學習設施';
+
+            panel.innerHTML = `
+                <div class="flex justify-between items-start mb-1.5">
+                    <h2 class="text-base sm:text-xl font-bold text-gray-900 leading-tight">${place.name}</h2>
+                    <span class="text-[10px] sm:text-xs px-2 py-0.5 rounded font-semibold shrink-0 ${badgeColor}">${categoryName}</span>
+                </div>
+                <div class="text-xs sm:text-sm space-y-1 text-gray-700 mb-3">
+                    <p><strong class="text-indigo-600">📍 往返中學：</strong>${place.time}</p>
+                    <p><strong class="text-indigo-600">🛠️ 可用設施：</strong><br>${place.items}</p>
+                    <p><strong class="text-indigo-600">📝 備註：</strong>${place.notes}</p>
+                </div>
+                <a href="${place.url}" target="_blank" class="block text-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-1.5 sm:py-2 px-4 rounded-lg shadow transition text-xs sm:text-sm">
+                    🌐 前往官方網站 / 預約系統
+                </a>
+            `;
+            // 在手機上點擊後，自動滾動到詳細卡片最上方方便閱讀
+            panel.scrollTop = 0;
+        }
+
+        // 6. 點擊清單項目連動地圖
+        function focusLocation(index) {
+            const place = locations[index];
+            
+            // 根據是否為移動裝置微調聚焦視野
+            const zoomLevel = window.innerWidth < 768 ? 15 : 16;
+            map.flyTo(place.coords, zoomLevel);
+            
+            markerLayers.forEach(m => {
+                if (m.getLatLng().lat === place.coords[0] && m.getLatLng().lng === place.coords[1]) {
+                    m.openPopup();
+                }
+            });
+            showDetails(place);
+        }
+
+        // 7. 渲染地圖標記與列表
+        function renderMapAndList(filter = 'all') {
+            markerLayers.forEach(m => map.removeLayer(m));
+            markerLayers = [];
+
+            const listPanel = document.getElementById('list-panel');
+            listPanel.innerHTML = '';
+
+            locations.forEach((place, index) => {
+                if (filter !== 'all' && place.category !== filter) return;
+
+                const marker = L.marker(place.coords).addTo(map);
+                marker.bindPopup(`<b>${place.name}</b><br>${place.time}`);
+                
+                marker.on('click', () => {
+                    showDetails(place);
+                    map.panTo(place.coords);
+                });
+                markerLayers.push(marker);
+
+                const listItem = document.createElement('div');
+                const borderClass = place.category === 'sports' ? 'border-emerald-500 hover:bg-emerald-50' : 'border-amber-500 hover:bg-amber-50';
+                listItem.className = `p-2.5 bg-gray-50 border-l-4 ${borderClass} rounded shadow-sm cursor-pointer transition flex justify-between items-center`;
+                listItem.setAttribute('onclick', `focusLocation(${index})`);
+                listItem.innerHTML = `
+                    <div class="pr-2">
+                        <h4 class="font-bold text-gray-800 text-xs sm:text-sm">${place.name}</h4>
+                        <p class="text-[11px] text-gray-500">${place.time}</p>
+                    </div>
+                    <span class="text-[11px] text-indigo-600 font-semibold shrink-0">查看 →</span>
+                `;
+                listPanel.appendChild(listItem);
+            });
+        }
+
+        // 8. 分類切換
+        function filterCategory(category) {
+            renderMapAndList(category);
+            document.getElementById('details-panel').innerHTML = `
+                <h2 class="text-base sm:text-lg font-bold text-indigo-900 mb-1">請選擇設施</h2>
+                <p class="text-gray-600 text-xs sm:text-sm">點擊地圖上的座標標記，或是下方設施列表，即可在此查看與「樂善堂王仲銘中學」的距離時間與詳細可租用設備。</p>
+            `;
+            map.flyTo(schoolCoords, 15);
+        }
+
+        // 初始化
+        renderMapAndList('all');
+    </script>
+</body>
+</html>
